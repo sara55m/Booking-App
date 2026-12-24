@@ -7,5 +7,5 @@ Broadcast::channel('users.{userId}', function ($user, int $userId) {
 });
 
 Broadcast::channel('admins', function ($user) {
-    return $user->role === 'admin';
+    return $user->role === 'admin' || $user->role==='super_admin';
 });
