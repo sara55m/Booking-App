@@ -151,7 +151,7 @@ class AuthController extends Controller
     public function resendOtp(Request $request)
     {
         $request->validate([
-            'email' => 'required|email|exists:users,email',
+            'email' => ['required', 'email', Rule::exists('users', 'email')->whereNull('deleted_at')],
         ]);
 
         $user = User::where('email', $request->email)->first();
@@ -184,7 +184,7 @@ class AuthController extends Controller
     public function forgotPassword(Request $request)
     {
         $request->validate([
-            'email' => 'required|email|exists:users,email',
+            'email' => ['required', 'email', Rule::exists('users', 'email')->whereNull('deleted_at')],
         ]);
 
         $user = User::where('email', $request->email)->first();
@@ -206,7 +206,7 @@ class AuthController extends Controller
     public function resetPassword(Request $request)
     {
         $request->validate([
-            'email' => 'required|email|exists:users,email',
+            'email' => ['required', 'email', Rule::exists('users', 'email')->whereNull('deleted_at')],
             'otp' => 'required',
             'new_password' => 'required|string|min:6|confirmed',
         ]);
