@@ -6,7 +6,7 @@ use App\Models\Booking;
 use App\Notifications\ArrivalReminderNotification;
 use Illuminate\Notifications\Events\NotificationSent;
 
-class MarkArrivalReminderAsSent
+class MarkArrivalReminderAsSentListener
 {
     public function handle(NotificationSent $event): void
     {
