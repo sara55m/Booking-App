@@ -50,6 +50,8 @@ class User extends Authenticatable implements FilamentUser,MustVerifyEmail,HasLo
     protected $hidden = [
         'password',
         'remember_token',
+        'otp',
+        'otp_expires_at'
     ];
 
     /**

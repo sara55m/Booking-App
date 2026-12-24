@@ -77,7 +77,7 @@ class AuthController extends Controller
         ]);
 
         // create token
-        $user->createToken('auth_token')->plainTextToken;
+        $token=$user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
             'status' => 'success',
@@ -88,6 +88,8 @@ class AuthController extends Controller
                     'name'=>$user->name,
                     'email'=>$user->email,
                 ],
+                'access_token'=>$token,
+                'token_type' => 'Bearer',
             ]
         ]);
     }
