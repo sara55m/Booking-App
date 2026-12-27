@@ -8,6 +8,7 @@ use App\Models\Country;
 use RuntimeException;
 use App\Models\City;
 use App\Services\GroqService;
+use Illuminate\Support\Facades\Validator;
 
 class AISearchService
 {
@@ -47,6 +48,8 @@ class AISearchService
             ->pluck('name')
             ->values();
 
+        $today = now()->toDateString();
+
         $prompt = "
             You are an AI assistant for a hotel booking platform.
 
@@ -81,13 +84,13 @@ class AISearchService
             - Guests must be an integer.
             - Dates must use YYYY-MM-DD.
             - If a field is not mentioned, return null.
+            - Today's date is {$today}. Never return dates before it.
 
             Allowed sort values:
             price_asc
             price_desc
-            hotel_rating_desc
-            guest_rating_desc
-            distance
+            hotel_rating
+            guest_rating
             newest
 
             Return exactly this JSON structure:
@@ -124,6 +127,40 @@ class AISearchService
         }
 
         return $filters;
+    }
+
+    public function validateFilters(array $filters): array // takes the AI's filters, returns the safe ones
+    {
+        $rules = [
+            'country' => ['nullable', 'string'],
+            'city' => ['nullable', 'string'],
+            'type' => ['nullable', 'string'],
+            'check_in' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'check_out' => ['nullable', 'date_format:Y-m-d', 'after:check_in'],
+            'guests' => ['nullable', 'integer', 'min:1'],
+            'min_price' => ['nullable', 'numeric', 'min:0'],
+            'max_price' => ['nullable', 'numeric', 'min:0'],
+            'guest_rating' => ['nullable', 'numeric', 'between:1,5'],
+            'hotel_rating' => ['nullable', 'numeric', 'between:1,5'],
+            'amenities' => ['nullable', 'array'],
+            'amenities.*' => ['string'],
+            'sort' => ['nullable', 'in:newest,price_asc,price_desc,hotel_rating,guest_rating'],
+        ];
+
+        $errors = Validator::make($filters, $rules) // check the filters against the rules
+            ->errors() // collect what failed
+            ->keys(); // only the field names, such as "guests" or "amenities.0"
+
+        foreach ($errors as $key) { // go through each bad field
+            $field = explode('.', $key)[0]; // "amenities.0" becomes "amenities"
+            unset($filters[$field]); // remove that filter
+        }
+
+        if (empty($filters['check_in']) || empty($filters['check_out'])) { // is either date missing?
+            unset($filters['check_in'], $filters['check_out']); // then remove both
+        }
+
+        return array_intersect_key($filters, $rules); // keep only keys that appear in $rules
     }
 
     public function normalizeFilters(array $filters): array

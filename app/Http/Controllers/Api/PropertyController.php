@@ -24,9 +24,18 @@ class PropertyController extends Controller
     ) {
         $query = $request->validated()['query'];
 
-        $filters = $aiSearchService->extractFilters($query);
+        try { 
+            $filters = $aiSearchService->extractFilters($query);
+            $filters = $aiSearchService->validateFilters($filters);
+            $filters = $aiSearchService->normalizeFilters($filters);
+        } catch (\Throwable $e) { // invalid JSON, timeout, Groq is down...
+            report($e);
 
-        $filters = $aiSearchService->normalizeFilters($filters);
+            return response()->json([
+                'status_code' => 503,
+                'message' => __('messages.ai_search_unavailable'),
+            ], 503);
+        }
 
         $nightsCount = 1;
 
@@ -124,6 +133,8 @@ class PropertyController extends Controller
 
     public function show(Property $property)
     {
+        abort_unless($property->is_active, 404);
+
         //cache the property details for 30 minutes to reduce database queries
         $property=Cache::remember("property:{$property->id}",now()->addMinutes(30),function() use ($property){
             return Property::with(['policy','coverImage','images','amenities','rooms.roomType','approvedReviews.user','approvedReviews.tags','city','propertyType'])->findOrFail($property->id);

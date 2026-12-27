@@ -142,7 +142,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/properties/{property}/availability', [PropertyController::class, 'availability']);
 
-    Route::get('/properties/{property}/favorites', [PropertyController::class, 'addToFavorites']);
+    Route::post('/properties/{property}/favorites', [PropertyController::class, 'addToFavorites']);
     Route::delete('/properties/{property}/favorites', [PropertyController::class, 'removeFromFavorites']);
 
     Route::get('/properties/{property}/reviews', [PropertyController::class, 'topReviews']);

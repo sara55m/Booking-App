@@ -392,6 +392,7 @@ return [
     'property_retrieved_successfully' => 'تم استرجاع العقار بنجاح',
     'availability_retrieved_successfully' => 'تم استرجاع الغرف المتوفرة بنجاح',
     'top_reviews_retrieved_successfully' => 'تم استرجاع التقييمات الأعلى بنجاح',
+    'ai_search_unavailable' => 'البحث الذكي غير متاح حاليًا. يرجى المحاولة مرة أخرى.',
 
     //bookings
     'room_does_not_belong_to_property'=>'الغرفة لا تنتمى للعقار',

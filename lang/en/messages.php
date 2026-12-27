@@ -379,6 +379,7 @@ return [
     'property_retrieved_successfully' => 'Property retrieved successfully',
     'availability_retrieved_successfully' => 'Available Rooms retrieved successfully',
     'top_reviews_retrieved_successfully' => 'Top Reviews retrieved successfully',
+    'ai_search_unavailable' => 'AI search is unavailable right now. Please try again.',
 
     //bookings
     'room_does_not_belong_to_property'=>'Room does not belong to the property',

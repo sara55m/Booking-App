@@ -73,14 +73,16 @@ class SearchRequest extends FormRequest
                 'nullable',
                 'numeric',
                 'required_with:longitude,radius',
-                'between:-90,90'
+                'between:-90,90',
+                'required_if:sort,nearest',//required to calculate distance
             ],
 
             'longitude'=>[
                 'nullable',
                 'numeric',
                 'required_with:latitude,radius',
-                'between:-180,180'
+                'between:-180,180',
+                'required_if:sort,nearest',//required to calculate distance
             ],
             'radius' => [
                 'nullable',

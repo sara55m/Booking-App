@@ -78,8 +78,9 @@ class CityController extends Controller
             'min_price'=>$validated['min_price'] ?? null,
             'max_price'=>$validated['max_price'] ?? null,
             'sort' => $validated['sort'] ?? null,
-            'property_amenities'=>$validated['property_amenities'] ?? null,
-            'room_amenities'=>$validated['room_amenities'] ?? null,
+            /*'property_amenities'=>$validated['property_amenities'] ?? null,
+            'room_amenities'=>$validated['room_amenities'] ?? null,*/
+            'amenities' => $validated['amenities'] ?? null,
             'guests' => $validated['guests'] ?? null,
             'check_in' => $validated['check_in'] ?? null,
             'check_out' => $validated['check_out'] ?? null,
