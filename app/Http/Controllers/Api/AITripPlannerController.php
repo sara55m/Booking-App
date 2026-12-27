@@ -21,12 +21,17 @@ class AITripPlannerController extends Controller
         AISearchRequest $request,
     ) {
         $conversationId = $request->validated('conversation_id');
-        return response()->json(
-            $this->plannerService->reply(
-                $request->validated('query'),
-                $conversationId
-            )
-        );
+        try {
+            return response()->json($this->plannerService->reply(
+                $request->validated('query'), $conversationId
+            ));
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e; // someone else's conversation stays a 404
+        } catch (\Throwable $e) {
+            report($e); //log error
+
+            return response()->json(['message' => __('messages.ai_search_unavailable')], 503);
+        }
     }
 
     public function tripPlannerStream(AISearchRequest $request)
@@ -92,7 +97,7 @@ class AITripPlannerController extends Controller
 
         $lastPlan = $conversation->messages()
             ->where('role', 'assistant')
-            ->latest()
+            ->latest('id')
             ->first();
 
 

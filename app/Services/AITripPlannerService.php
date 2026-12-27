@@ -8,6 +8,8 @@ use Carbon\Carbon;
 use App\Http\Resources\PropertyResource;
 use Illuminate\Support\Collection;
 use App\Models\AiConversation;
+use RuntimeException;
+use Illuminate\Support\Facades\Validator;
 
 class AITripPlannerService
 {
@@ -64,6 +66,8 @@ class AITripPlannerService
             'adventure',
         ];
 
+        $today = now()->toDateString();
+
         //system propmpt
 
         $prompt = "
@@ -105,6 +109,7 @@ class AITripPlannerService
             - If a value is not mentioned, return null.
             - If no interests are mentioned, return an empty array.
             - Never invent countries, cities, travel styles, or interests.
+            - Today's date is {$today}. Never return dates before it.
 
             Return exactly this JSON structure:
 
@@ -141,6 +146,34 @@ class AITripPlannerService
         return $trip;
     }
 
+    //validate trip array fields
+    private function validateTrip(array $trip): array
+    {
+        $rules = [
+            'country' => ['nullable', 'string'],
+            'city' => ['nullable', 'string'],
+            'days' => ['nullable', 'integer', 'between:1,30'],
+            'budget' => ['nullable', 'numeric', 'gt:0'],
+            'travel_style' => ['nullable', 'string'],
+            'interests' => ['nullable', 'array'],
+            'start_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after:start_date'],
+        ];
+
+        $errors=Validator::make($trip, $rules) // check the trip against the rules
+        ->errors()  // collect what failed
+        ->keys(); // only the field names,
+
+        foreach ($errors as $key) {
+            unset($trip[$key]); // remove the bad value
+        }
+
+        $defaults = array_fill_keys(array_keys($rules), null); // every key exists
+        $defaults['interests'] = [];
+
+        return array_merge($defaults, array_intersect_key($trip, $rules)); // keep only keys that appear in $rules and add the interests default
+    }
+
     private function getNightsCount(array $trip): int
     {
         // If exact dates are available, use them.
@@ -169,8 +202,8 @@ class AITripPlannerService
         $query = Property::query()
             ->where('is_active', true)
             ->withActiveOffer($nightsCount)
-            ->city($trip['city'])
-            ->country($trip['country']);
+            ->city($trip['city'] ?? null)
+            ->country($trip['country'] ?? null);
 
         if (isset($trip['budget'])) {
             $baseCurrency = strtoupper(config('app.currency', 'USD'));
@@ -183,8 +216,9 @@ class AITripPlannerService
                 $baseCurrency,
             );
 
-            $query->whereHas('roomTypes', function ($roomQuery) use ($budgetInBaseCurrency) {
-                $roomQuery->where('base_price', '<=', $budgetInBaseCurrency);
+            //budget is for the duration(x nights)-->get the matching properties that has room types with base price less than or equal the budget per night
+            $query->whereHas('roomTypes', function ($roomQuery) use ($budgetInBaseCurrency,$nightsCount) {
+                $roomQuery->where('base_price', '<=', $budgetInBaseCurrency / $nightsCount);
             });
         }
 
@@ -211,7 +245,7 @@ class AITripPlannerService
             return [
                 'name' => $property->name,
                 'city' => $property->city->name,
-                'type'=>$property->propertyType->name,
+                'type'=>$property->propertyType?->name,
                 'original_price' => $pricing['original_price'],
                 'final_price' => $pricing['final_price'],
                 'currency' => $pricing['currency'] ?? config('app.currency', 'USD'),
@@ -512,48 +546,50 @@ class AITripPlannerService
         array $currentTrip,
         string $message
         ): array {
+            $today = now()->toDateString();
 
-    $systemPrompt = <<<PROMPT
-        You update an existing travel plan.
+            $systemPrompt = <<<PROMPT
+                You update an existing travel plan.
 
-        Your job is to modify the existing trip details based ONLY on the user's latest message.
+                Your job is to modify the existing trip details based ONLY on the user's latest message.
 
-        Rules:
-        - Keep every existing value unless the user explicitly changes it.
-        - Never invent information.
-        - If the user changes the budget, update only the budget.
-        - If the user changes the destination, update the destination.
-        - If the user changes the duration, update the duration.
-        - If the user adds an interest, keep the existing interests and add the new one.
-        - If the user removes an interest, remove only that interest.
-        - Return ONLY a valid JSON object.
-        - Do NOT use markdown.
-        - Do NOT use ```json.
-        - Do NOT add explanations.
-        PROMPT;
+                Rules:
+                - Keep every existing value unless the user explicitly changes it.
+                - Never invent information.
+                - If the user changes the budget, update only the budget.
+                - If the user changes the destination, update the destination.
+                - If the user changes the duration, update the duration.
+                - If the user adds an interest, keep the existing interests and add the new one.
+                - If the user removes an interest, remove only that interest.
+                - Return ONLY a valid JSON object.
+                - Do NOT use markdown.
+                - Do NOT use ```json.
+                - Do NOT add explanations.
+                - Today's date is {$today}. Never return dates before it.
+                PROMPT;
 
-        $userPrompt = <<<PROMPT
-            Current trip:
+            $userPrompt = <<<PROMPT
+                Current trip:
 
-            {$this->formatTripContext($currentTrip)}
+                {$this->formatTripContext($currentTrip)}
 
-            User's follow-up message:
+                User's follow-up message:
 
-            {$message}
+                {$message}
 
-            Return the complete updated trip using exactly this structure:
+                Return the complete updated trip using exactly this structure:
 
-            {
-                "country": null,
-                "city": null,
-                "days": null,
-                "budget": null,
-                "travel_style": null,
-                "interests": [],
-                "start_date": null,
-                "end_date": null
-            }
-            PROMPT;
+                {
+                    "country": null,
+                    "city": null,
+                    "days": null,
+                    "budget": null,
+                    "travel_style": null,
+                    "interests": [],
+                    "start_date": null,
+                    "end_date": null
+                }
+                PROMPT;
 
             $content = $this->groq->chat(
                 $systemPrompt,
@@ -577,7 +613,7 @@ class AITripPlannerService
                 );
             }
 
-        return $updatedTrip;
+            return $updatedTrip;
     }
 
     private function generateTripPlan(
@@ -664,22 +700,25 @@ class AITripPlannerService
             );
         }
 
-        // 5. calculate the nights count
+        //5. validate trip fields
+        $trip = $this->validateTrip($trip);
+
+        // 6. calculate the nights count
         $nightsCount = $this->getNightsCount($trip);
 
-        // 6. Save trip information to conversation
+        // 7. Save trip information to conversation
         $conversation->update([
             'trip_context' => $trip,
             'nights_count' => $nightsCount,
         ]);
 
-        // 7. Search properties
+        // 8. Search properties
         $properties = $this->searchProperties($trip,$nightsCount);
 
-        // 8. Search travel categories
+        // 9. Search travel categories
         $travelCategories = $this->searchTravelCategories($trip);
 
-        // 9. No properties
+        // 10. No properties
         if ($properties->isEmpty()) {
 
             return [
@@ -690,7 +729,7 @@ class AITripPlannerService
             ];
         }
 
-        // 10. Generate itinerary
+        // 11. Generate itinerary
         try {
 
             $plan = $this->generateTripPlan(
@@ -701,7 +740,7 @@ class AITripPlannerService
                 $conversation
             );
 
-            // 11. Save itinerary to conversation
+            // 12. Save itinerary to conversation
             $conversation->messages()->create([
                 'role' => 'assistant',
                 'content' => $plan,
@@ -716,7 +755,7 @@ class AITripPlannerService
 
         }
 
-        // 12. Return response
+        // 13. Return response
         $properties->each(function ($property) use ($nightsCount) {
             $property->nights = $nightsCount;
         });
@@ -779,117 +818,92 @@ class AITripPlannerService
         );
     }
 
-    public function streamReply(string $message,?int $conversationId = null,callable $onChunk): array
+    public function streamReply(string $message, ?int $conversationId, callable $onChunk): array
     {
-        // 1. Get existing conversation or create a new one
+        // 1. Get the existing conversation or create a new one
         if ($conversationId) {
-
-        $conversation = AiConversation::where('id', $conversationId)
-            ->where('user_id', auth()->id())
-            ->firstOrFail();
-
+            $conversation = AiConversation::where('id', $conversationId)
+                ->where('user_id', auth()->id())
+                ->firstOrFail();
         } else {
-
             $conversation = AiConversation::create([
                 'user_id' => auth()->id(),
             ]);
         }
-        // 3. Save user's message
+
+        // 2. Save the user's message
         $conversation->messages()->create([
             'role' => 'user',
             'content' => $message,
         ]);
 
-        // 4. Extract trip information
-        //if the conversation has trip context, update it
+        // 3. Extract or update the trip details
         if ($conversation->trip_context) {
-
-            $trip = $this->updateTripContext(
-                $conversation->trip_context,
-                $message
-            );
-        //otherwise extract the trip information
+            $trip = $this->updateTripContext($conversation->trip_context, $message);
         } else {
-
-            $trip = $this->extractTripDetails(
-                $message
-            );
+            $trip = $this->extractTripDetails($message);
         }
 
-        // 5. Calculate nights
+        // 4. Validate, then calculate the nights
+        $trip = $this->validateTrip($trip);
         $nightsCount = $this->getNightsCount($trip);
 
-        // 6. Save trip information to conversation
+        // 5. Save the trip to the conversation
         $conversation->update([
             'trip_context' => $trip,
             'nights_count' => $nightsCount,
         ]);
 
-        // 7. Search properties
-        $properties = $this->searchProperties(
-            $trip,
-            $nightsCount
-        );
-
-        // 8. Search travel categories
+        // 6. Search properties and categories
+        $properties = $this->searchProperties($trip, $nightsCount);
         $travelCategories = $this->searchTravelCategories($trip);
 
-        // 9. No properties
+        // 7. No properties found
         if ($properties->isEmpty()) {
-
-            $onChunk(
-                __('messages.ai.no_matching_properties')
-            );
+            $text = __('messages.ai.no_matching_properties');
+            $onChunk($text);
 
             return [
                 'conversation_id' => $conversation->id,
                 'trip' => $trip,
-                'plan' => $onChunk,
-                'properties' => [],
+                'plan' => $text,
+                'properties' => collect(),
             ];
         }
 
         $assistantResponse = '';
+        $failed = false; //nothing has failed yet
 
-        // 10. Stream AI itinerary
+        // 8. Stream the itinerary
         try {
-
-        $this->streamTripPlan(
-            $trip,
-            $properties,
-            $travelCategories,
-            $nightsCount,
-            function (string $chunk) use (
-                &$assistantResponse,
-                $onChunk
-            ) {
-
-                // Keep complete response for database
-                $assistantResponse .= $chunk;
-
-                // Send chunk to controller
-                $onChunk($chunk);
-            },
-            $conversation
-        );
-
-
+            $this->streamTripPlan(
+                $trip,
+                $properties,
+                $travelCategories,
+                $nightsCount,
+                function (string $chunk) use (&$assistantResponse, $onChunk) {
+                    $assistantResponse .= $chunk; // keep the full text
+                    $onChunk($chunk); // send this piece to the client
+                },
+                $conversation
+            );
         } catch (\Throwable $e) {
-
             report($e);
 
             $assistantResponse = __('messages.ai.trip_planner_default');
-
+            $failed = true; //remember that it failed
             $onChunk($assistantResponse);
         }
 
-        // 11. Save complete assistant response
-        $conversation->messages()->create([
-            'role' => 'assistant',
-            'content' => $assistantResponse,
-        ]);
+        // 9.save only real plans
+        if (! $failed) {
+            $conversation->messages()->create([
+                'role' => 'assistant',
+                'content' => $assistantResponse,
+            ]);
+        }
 
-        // 7. Attach nights to properties
+        // 10. Attach nights to the properties
         $properties->each(function ($property) use ($nightsCount) {
             $property->nights = $nightsCount;
         });
@@ -901,6 +915,5 @@ class AITripPlannerService
             'properties' => $properties,
         ];
     }
-
 
 }
