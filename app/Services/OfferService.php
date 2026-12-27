@@ -26,7 +26,7 @@ class OfferService
         //get the number of bookings with this offer and the same user
         if($userId && $offer->per_user_limit){
             $userUsageCount=$offer->bookings()
-            ->where('user_id',$userId)
+                ->where('user_id',$userId)
                 ->whereIn('status', [
                 BookingStatus::CONFIRMED,
                 BookingStatus::CHECKED_IN,

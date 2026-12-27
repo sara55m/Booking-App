@@ -54,6 +54,8 @@ class CityController extends Controller
 
     public function properties(SearchRequest $request, City $city)
     {
+        abort_unless($city->is_active, 404);
+
         $validated = $request->validated();
 
         //get user preferred currency
