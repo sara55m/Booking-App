@@ -116,18 +116,18 @@ Route::middleware('auth:sanctum')->group(function () {
 
     //ai search assistant endpoint
     Route::post(
-        'assistant',
+        'ai/travel_assistant',
         AITravelAssistantController::class
     );
 
     //ai trip planner endpoint
     Route::post(
-    '/trip_planner',
+    'ai/trip_planner',
     [AITripPlannerController::class, 'tripPlanner']
     );
 
     Route::post(
-        '/trip_planner/stream',
+        'ai/trip_planner/stream',
         [AITripPlannerController::class, 'tripPlannerStream']
     );
 

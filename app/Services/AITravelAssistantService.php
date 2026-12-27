@@ -64,11 +64,11 @@ class AITravelAssistantService
                 'city' => $property->city->name,
                 'country' => $property->city->country->name,
                 'guest_rating' => round($property->average_rating, 1),
-                'hotel_rating' => $property->star_rating,
+                'hotel_rating' => $property->rating,
                 'image' => $property->coverImage ? asset('storage/'.$property->coverImage->image) : null,
                 'description' => $property->description,
-                'original_price' => $pricing['originalPrice'],
-                'final_price' => $pricing['finalPrice'],
+                'original_price' => $pricing['original_price'],
+                'final_price' => $pricing['final_price'],
                 'amenities' => $property->amenities
                     ->pluck('name')
                     ->values()
@@ -176,6 +176,9 @@ class AITravelAssistantService
 
         // Extract filters using AI
         $filters = $this->aiSearchService->extractFilters($message);
+
+        // Validate extracted filters
+        $filters = $this->aiSearchService->validateFilters($filters);
 
         // Normalize filters
         $filters = $this->aiSearchService->normalizeFilters($filters);

@@ -12,10 +12,12 @@ class AITravelAssistantController extends Controller
         AISearchRequest $request,
         AITravelAssistantService $assistant
     ) {
-        return response()->json(
-            $assistant->reply(
-                $request->validated('query')
-            )
-        );
+        try {
+            return response()->json($assistant->reply($request->validated('query')));
+        } catch (\Throwable $e) {
+            report($e); // log the real error
+
+            return response()->json(['message' => __('messages.ai_search_unavailable')], 503);
+        }
     }
 }
