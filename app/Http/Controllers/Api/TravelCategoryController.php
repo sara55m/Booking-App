@@ -49,6 +49,9 @@ class TravelCategoryController extends Controller
 
     public function cities(TravelCategory $travelCategory)
     {
+        //only active categories
+        abort_unless($travelCategory->is_active, 404);
+
         $propertyVersion = Cache::rememberForever(
             'cache_versions:properties',
             fn () => (string) Str::uuid(),
