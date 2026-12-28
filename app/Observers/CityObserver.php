@@ -11,7 +11,7 @@ class CityObserver
     private function clearCache(City $city){
         Cache::forget('cache_versions:home:popular-cities');
 
-        Cache::forget("cache_versions:travel_categories");
+        Cache::forget("cache_versions:travel-categories");
 
         Cache::forget("cache_versions:cities");
     }

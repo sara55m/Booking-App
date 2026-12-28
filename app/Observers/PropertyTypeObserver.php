@@ -10,9 +10,12 @@ class PropertyTypeObserver
 
     private function clearCache(PropertyType $propertyType): void
     {
-        // Clear the cache for property types and home page
-        Cache::forget('cache_versions:home:property-types');
-        Cache::forget('property-type:' . $propertyType->id);
+        Cache::forget('cache_versions:home:property-types'); 
+        Cache::forget('cache_versions:properties'); // searches filtered by type
+
+        // details pages of properties with this type
+        $propertyType->properties()->pluck('id')
+            ->each(fn ($id) => Cache::forget("property:{$id}"));
     }
     /**
      * Handle the PropertyType "created" event.

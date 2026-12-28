@@ -41,7 +41,7 @@ class HomeController extends Controller
             ->where('is_active', true)
             ->where('is_featured', true)
             ->withCount([
-                'properties' => fn ($query) => $query->where('is_active', true),
+                'properties' => fn ($query) => $query->where('is_active', true)->whereHas('roomTypes'),
             ])
             ->having('properties_count', '>', 0)
             ->with(['country','travelCategories','coverImage'])
@@ -65,7 +65,7 @@ class HomeController extends Controller
             return PropertyType::query()
             ->where('is_active', true)
             ->withCount([
-                'properties' => fn ($query) => $query->where('is_active', true),
+                'properties' => fn ($query) => $query->where('is_active', true)->whereHas('roomTypes')->whereHas('city', fn ($query) => $query->where('is_active', true)),
             ])
             ->having('properties_count', '>', 0)
             ->orderByDesc('properties_count')
@@ -84,11 +84,13 @@ class HomeController extends Controller
 
         $key = $this->homeCacheKey('featured-properties');
 
-        $properties=Cache::remember($key,now()->addHours(6),function(){
+        $properties=Cache::remember($key,now()->addMinutes(15),function(){
             return Property::query()
             ->where('is_active', true)
             ->where('is_featured', true)
+            ->whereHas('city', fn ($query) => $query->where('is_active', true))
             ->withActiveOffer()
+            ->whereHas('roomTypes')
             ->withMin('roomTypes', 'base_price')
             ->with('coverImage','city')
             ->latest()
@@ -107,9 +109,11 @@ class HomeController extends Controller
 
         $key = $this->homeCacheKey('top-rated-properties');
 
-        $properties=Cache::remember($key,now()->addHours(6),function(){
+        $properties=Cache::remember($key,now()->addMinutes(15),function(){
             return Property::query()
             ->where('is_active', true)
+            ->whereHas('city', fn ($query) => $query->where('is_active', true))
+            ->whereHas('roomTypes')
             ->withMin('roomTypes', 'base_price')
             ->withActiveOffer()
             ->with('coverImage','city')
@@ -134,7 +138,7 @@ class HomeController extends Controller
 
         $offers = Cache::remember(
             $key,
-            now()->addHours(6),
+            now()->addMinutes(15),
             function () {
                 return Offer::query()
                     ->global()
@@ -156,9 +160,11 @@ class HomeController extends Controller
 
         $key = $this->homeCacheKey('deals-and-offers');
 
-        $properties=Cache::remember($key,now()->addHours(6),function(){
+        $properties=Cache::remember($key,now()->addMinutes(15),function(){
             return Property::query()
             ->where('is_active', true)
+            ->whereHas('city', fn ($query) => $query->where('is_active', true))
+            ->whereHas('roomTypes')
             ->withMin('roomTypes', 'base_price')
             ->whereHas('offers', function ($query) {
                 $query->active();

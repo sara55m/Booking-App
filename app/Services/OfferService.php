@@ -122,7 +122,9 @@ class OfferService
 
         $pricePerNight = $property->room_types_min_base_price;
 
-        $user = $userId ? User::findOrFail($userId) : auth()->user();
+        $user = $userId && $userId !== auth()->id()
+        ? User::findOrFail($userId)
+        : auth()->user();
 
         $currency = $user->currency ?? config('app.currency', 'USD');
 

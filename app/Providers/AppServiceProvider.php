@@ -16,6 +16,10 @@ use App\Models\PropertyType;
 use App\Observers\PropertyTypeObserver;
 use App\Observers\BookingObserver;
 use App\Models\Booking;
+use App\Observers\RoomTypeObserver;
+use App\Models\RoomType;
+use App\Models\Room;
+use App\Observers\RoomObserver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -43,5 +47,7 @@ class AppServiceProvider extends ServiceProvider
         Offer::observe(OfferObserver::class);
         PropertyType::observe(PropertyTypeObserver::class);
         Booking::observe(BookingObserver::class);
+        RoomType::observe(RoomTypeObserver::class);
+        Room::observe(RoomObserver::class);
     }
 }

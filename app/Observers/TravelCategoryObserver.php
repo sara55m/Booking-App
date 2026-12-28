@@ -10,9 +10,11 @@ class TravelCategoryObserver
 
     private function clearCache(TravelCategory $travelCategory){
 
-        Cache::forget("cache_versions:travel_categories");
+        Cache::forget("cache_versions:travel-categories");
 
         Cache::forget("cache_versions:cities");
+
+        Cache::forget('cache_versions:home:popular-cities');
 
     }
     /**
