@@ -25,15 +25,23 @@ class OfferService
         //check per user limit
         //get the number of bookings with this offer and the same user
         if($userId && $offer->per_user_limit){
-            $userUsageCount=$offer->bookings()
-                ->where('user_id',$userId)
-                ->whereIn('status', [
-                BookingStatus::CONFIRMED,
-                BookingStatus::CHECKED_IN,
-                BookingStatus::CHECKED_OUT,
-                BookingStatus::COMPLETED,
-            ])
-            ->count();
+            $userUsageCount = $offer->bookings()
+                ->where('user_id', $userId)
+                ->where(function ($query) {
+                    $query->whereIn('status', [
+                            BookingStatus::CONFIRMED,
+                            BookingStatus::CHECKED_IN,
+                            BookingStatus::CHECKED_OUT,
+                            BookingStatus::COMPLETED,
+                        ])
+                        ->orWhere(function ($query) { // pending bookings, but not expired yet
+                            $query->where('status', BookingStatus::PENDING)
+                                ->where('expires_at', '>', now());
+                        });
+                })
+                ->lockForUpdate() 
+                ->count();
+
             if($userUsageCount >= $offer->per_user_limit){
                 return [
                     'valid' => false,

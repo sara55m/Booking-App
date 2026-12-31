@@ -396,6 +396,7 @@ return [
 
     //bookings
     'room_does_not_belong_to_property'=>'الغرفة لا تنتمى للعقار',
+    'property_not_available'=>'هذا العقار غير متاح للحجز حاليًا',
     'number_of_guests_exceeds_capacity' => 'عدد الضيوف يتجاوز سعة الغرفة',
     'room_not_available_in_these_dates' => 'الغرفة غير متوفرة في هذه التواريخ',
     'booking_created_successfully' => 'تم إنشاء الحجز بنجاح.',
@@ -591,7 +592,7 @@ return [
     'subject' => 'أكمل دفع الحجز',
     'introduction' => 'حجزك قيد الانتظار حالياً.',
     'complete_payment' => 'يرجى إتمام عملية الدفع قبل انتهاء صلاحية الحجز.',
-    'expiration_time' => 'مهلة الدفع: :minutes دقيقة',
+    'expiration_time' => 'يرجى إتمام الدفع قبل :time.',
     'expiration_warning' => 'إذا لم يتم إتمام الدفع قبل انتهاء المهلة، فسيتم إلغاء الحجز تلقائياً.',
     'thank_you' => 'شكراً لاختيارك منصتنا للحجوزات.',
     ],

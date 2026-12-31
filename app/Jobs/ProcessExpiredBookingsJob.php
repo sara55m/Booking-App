@@ -36,8 +36,8 @@ class ProcessExpiredBookingsJob implements ShouldQueue
             ->where('expires_at', '<=', now())
             ->with('user')
             ->chunkById(100,function($bookings){
-                $admins=User::where('role', 'admin')->get();
-                
+                $admins=User::whereIn('role', ['admin', 'super_admin'])->get();
+
                 foreach ($bookings as $booking) {
 
                     $booking->update([
@@ -52,7 +52,7 @@ class ProcessExpiredBookingsJob implements ShouldQueue
                     );
 
                     //send expiration mail
-                    $booking->user->notify(
+                    $booking->user?->notify(
                         new BookingExpiredNotification($booking)
                     );
                 }

@@ -44,7 +44,9 @@ class BookingPaymentReminderNotification extends Notification implements ShouldQ
             ->line(__('messages.payment_reminder.introduction'))
             ->line(__('messages.payment_reminder.complete_payment'))
             ->line(__('messages.payment_reminder.expiration_time', [
-                'minutes' => 15,
+                'time' => $this->booking->expires_at
+                    ->timezone(config('app.timezone'))
+                    ->format('Y-m-d h:i A'), 
             ]))
             ->line(__('messages.payment_reminder.expiration_warning'))
             ->line(__('messages.payment_reminder.thank_you'));

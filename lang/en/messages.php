@@ -383,6 +383,7 @@ return [
 
     //bookings
     'room_does_not_belong_to_property'=>'Room does not belong to the property',
+    'property_not_available'=>'This property is not available for booking',
     'number_of_guests_exceeds_capacity' => 'Number of guests exceeds room capacity',
     'room_not_available_in_these_dates' => 'Room is not available in these dates',
     'booking_created_successfully' => 'Booking created successfully',
@@ -571,7 +572,7 @@ return [
     'subject' => 'Complete Your Booking Payment',
     'introduction' => 'Your booking is currently pending.',
     'complete_payment' => 'Please complete your payment before the reservation expires.',
-    'expiration_time' => 'Payment deadline: :minutes minutes',
+    'expiration_time' => 'Please complete your payment before :time.',
     'expiration_warning' => 'If payment is not completed before the deadline, your booking will be cancelled automatically.',
     'thank_you' => 'Thank you for choosing our booking platform.',
     ],

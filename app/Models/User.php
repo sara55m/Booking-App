@@ -18,7 +18,8 @@ use Illuminate\Contracts\Translation\HasLocalePreference;
 class User extends Authenticatable implements FilamentUser,MustVerifyEmail,HasLocalePreference
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable,HasApiTokens,SoftDeletes;
+    use HasFactory;
+    use Notifiable,HasApiTokens,SoftDeletes;
 
     /**
      * The attributes that are mass assignable.

@@ -72,54 +72,62 @@ class BookingController extends Controller
             //use database transactions and locking to prevent double bookings
         return DB::transaction(function () use ($data,$offerService) {
             //get room and lock room to prevent double bookings
-        $room=Room::where('id',$data['room_id'])->lockForUpdate()->firstOrFail();
+            $room=Room::where('id',$data['room_id'])->lockForUpdate()->firstOrFail();
+            
+            //check the room belongs to the booking property
+            if($data['property_id'] != $room->property_id) {
+                return response()->json(['status_code'=>422,'message' => __('messages.room_does_not_belong_to_property')], 422);
+            }
 
-        //check the room belongs to the booking property
-        if($data['property_id'] != $room->property_id) {
-            return response()->json(['status_code'=>422,'message' => __('messages.room_does_not_belong_to_property')], 422);
-        }
-
-        //check capacity
-        if($data['guests_count'] > $room->roomType->capacity) {
-            return response()->json(['status_code'=>422,'message' => __('messages.number_of_guests_exceeds_capacity')], 422);
-        }
-        // Check if room is available for the given dates
-        if(!Booking::isRoomAvailable($room->id, $data['check_in'], $data['check_out'])) {
-            return response()->json(['status_code'=>422,'message' => __('messages.room_not_available_in_these_dates')], 422);
-        }
-
-        $booking=new Booking();
-        //calculate number of nights
-        $booking->check_in=$data['check_in'];
-        $booking->check_out=$data['check_out'];
-        //calculate number of nights
-        $numberOfNights=$booking->calculateNumberOfNights();
-        //calculate total price
-        $originalPrice=$booking->calculateTotalPrice($room->roomType->base_price);
-
-        $totalPrice=$originalPrice;
-        $discountAmount=0;
-        $offer=null;
-        $userId=auth()->id();
-        //general offer -->requires coupon code
-        if (!empty(trim($data['code'] ?? ''))){
-            $offer=Offer::where('code',$data['code'])->lockForUpdate()->first(); //lock offer to prevent double usage
-
-            if (!$offer) {
+            // the property and its city must both be active
+            if (! $room->property->is_active || ! $room->property->city?->is_active) {
                 return response()->json([
                     'status_code' => 422,
-                    'message' => __('messages.invalid_coupon_code'),
+                    'message' => __('messages.property_not_available'),
                 ], 422);
             }
 
-            $validation=$offerService->validateOffer($userId,$offer,$data['property_id'],$originalPrice,$numberOfNights);
-            //if validation is false
-            if (!$validation['valid']) {
-                return response()->json([
-                    'status_code'=>422,
-                    'message' => $validation['message']
-                ], 422);
+            //check capacity
+            if($data['guests_count'] > $room->roomType->capacity) {
+                return response()->json(['status_code'=>422,'message' => __('messages.number_of_guests_exceeds_capacity')], 422);
             }
+            // Check if room is available for the given dates
+            if(!Booking::isRoomAvailable($room->id, $data['check_in'], $data['check_out'])) {
+                return response()->json(['status_code'=>422,'message' => __('messages.room_not_available_in_these_dates')], 422);
+            }
+
+            $booking=new Booking();
+            //calculate number of nights
+            $booking->check_in=$data['check_in'];
+            $booking->check_out=$data['check_out'];
+            //calculate number of nights
+            $numberOfNights=$booking->calculateNumberOfNights();
+            //calculate total price
+            $originalPrice=$booking->calculateTotalPrice($room->roomType->base_price);
+
+            $totalPrice=$originalPrice;
+            $discountAmount=0;
+            $offer=null;
+            $userId=auth()->id();
+            //general offer -->requires coupon code
+            if (!empty(trim($data['code'] ?? ''))){
+                $offer=Offer::where('code',$data['code'])->lockForUpdate()->first(); //lock offer to prevent double usage
+
+                if (!$offer) {
+                    return response()->json([
+                        'status_code' => 422,
+                        'message' => __('messages.invalid_coupon_code'),
+                    ], 422);
+                }
+
+                $validation=$offerService->validateOffer($userId,$offer,$data['property_id'],$originalPrice,$numberOfNights);
+                //if validation is false
+                if (!$validation['valid']) {
+                    return response()->json([
+                        'status_code'=>422,
+                        'message' => $validation['message']
+                    ], 422);
+                }
         }else{
             // No coupon code was provided --> Automatically find the best applicable property-specific offer.
             $offer = $offerService->findBestPropertyOffer(
