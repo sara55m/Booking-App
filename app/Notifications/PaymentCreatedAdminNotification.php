@@ -46,6 +46,7 @@ class PaymentCreatedAdminNotification extends Notification implements ShouldQueu
             ->title(__('messages.booking_payment_received'))
             ->body(__('messages.booking_payment_succeeded_admin_notification', [
                 'reference' => $this->booking->reference,
+                'property'  => $this->booking->property->name,
                 'customer' => $this->booking->user->name,
                 'payment_amount' => $baseCurrency . ' ' . number_format($this->payment->amount, 2),
                 'remaining_amount' => $baseCurrency . ' ' . number_format($this->payment->remaining, 2),

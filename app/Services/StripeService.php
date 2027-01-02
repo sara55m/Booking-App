@@ -70,6 +70,10 @@ class StripeService
 
                 'payment_intent_data' => [
                     'setup_future_usage' => 'off_session',
+                    //attach payment id to the payment intent ,so stripe sends it back
+                    'metadata' => [
+                    'payment_id' => $payment->id, // comes back in payment_intent events
+                ],
                 ],
 
                 'line_items' => [[
@@ -91,6 +95,7 @@ class StripeService
                 'success_url' => config('services.stripe.success_url'),
 
                 'cancel_url' => config('services.stripe.cancel_url'),
+                'expires_at' => now()->addMinutes(31)->timestamp, // Stripe's minimum is 30
 
                 'customer' => $user->stripe_customer_id,
 

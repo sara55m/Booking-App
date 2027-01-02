@@ -23,6 +23,9 @@ class PaymentController extends Controller
         Booking $booking,
         CheckoutService $checkoutService
     ) {
+        //check the request user is the booking owner
+        abort_unless($booking->user_id === $request->user()->id, 403, __('messages.unauthorized_action'));
+        
         $validated=$request->validated();
 
         $idempotencyKey = $request->header('Idempotency-Key');
@@ -89,6 +92,7 @@ class PaymentController extends Controller
             'discountCents' => $discountCents,
             'amountToChargeCents' => $amountToChargeCents,
             'remainingAfterPaymentCents' => $remainingAfterPaymentCents,
+            'redeemedPoints' => $redeemPoints,
                 ] = $checkoutService->calculateAmounts(
             $requestedAmountCents,
             $redeemPoints,
@@ -133,8 +137,12 @@ class PaymentController extends Controller
             );
 
             $payment = $result['payment'];
-            $booking=$result['booking'];
+            $booking = $result['booking'];
             $wasConfirmed = $result['wasConfirmed'];
+
+        } catch (\Illuminate\Validation\ValidationException | \Symfony\Component\HttpKernel\Exception\HttpException $e) {
+
+            throw $e; //422 and 409
 
         } catch (\Throwable $e) {
 
@@ -181,6 +189,7 @@ class PaymentController extends Controller
 
             $payment->update([
                 'status' => PaymentStatus::FAILED,
+                'points_released_at' => now(),
             ]);
 
             $booking->load('user');

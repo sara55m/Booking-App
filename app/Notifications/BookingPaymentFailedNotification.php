@@ -68,7 +68,9 @@ class BookingPaymentFailedNotification extends Notification implements ShouldQue
                 url("/bookings/{$this->booking->id}/checkout")
             )
             ->line(__('messages.payment_failed_notification.expiration_notice', [
-                'expires' => $this->booking->expires_at?->format('d M Y H:i'),
+                'expires' => $this->booking->expires_at
+                    ->timezone(config('app.timezone'))
+                    ->format('Y-m-d h:i A'), 
             ]))
             ->line(__('messages.payment_failed_notification.contact_support'))
             ->salutation(__('messages.thank_you'));

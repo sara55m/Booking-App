@@ -20,15 +20,17 @@ class RefundService
 
         if ($payment->stripe_payment_intent_id) {
 
-            Refund::create([
+            Refund::create(
+                [
+                    'payment_intent' =>
+                        $payment->stripe_payment_intent_id,
 
-                'payment_intent' =>
-                    $payment->stripe_payment_intent_id,
+                    'amount' =>
+                        (int) round($refundAmount * 100),
+                ],
 
-                'amount' =>
-                    (int) round($refundAmount * 100),
-
-            ]);
+                ['idempotency_key' => "refund-{$payment->id}-" . (int) round($refundAmount * 100)]
+                );
         }
 
         $payment->update([

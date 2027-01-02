@@ -45,8 +45,8 @@ class PaymentSucceededNotification extends Notification implements ShouldQueue
         );
 
         $status = $this->booking->total_price === $this->payment->amount
-            ? 'Full Payment'
-            : 'Partial Payment';
+            ? __('messages.full_payment')
+            : __('messages.partial_payment');
 
         // User's preferred display currency
         $currency = $this->booking->user->currency

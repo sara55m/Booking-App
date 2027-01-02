@@ -171,10 +171,22 @@ class RewardService
             $baseCurrency,
         );
 
-        //ensure the discount amount is not greater than the amount to pay
-        $discountInBaseCurrency=min(
-            $amountInBaseCurrency,
-            intdiv($availableRedeemPoints,config('rewards.redeem_rate'))* config('rewards.redeem_value'));
+        $redeemRate = max(1, (int) config('rewards.redeem_rate'));
+        $redeemValueCents = (int) round((float) config('rewards.redeem_value') * 100);
+        $amountCents = (int) round($amountInBaseCurrency * 100);
+
+        // how many blocks are needed to cover this amount (rounded up)
+        $neededBlocks = $redeemValueCents > 0
+            ? intdiv($amountCents + $redeemValueCents - 1, $redeemValueCents)
+            : 0;
+
+        // use no more than the user offered, and no more than needed
+        $usedBlocks = min(intdiv($redeemPoints, $redeemRate), $neededBlocks);
+
+        $availableRedeemPoints = $usedBlocks * $redeemRate;
+
+        // the discount can't exceed the amount
+        $discountInBaseCurrency = min($amountCents, $usedBlocks * $redeemValueCents) / 100;
 
         $discountInUserCurrency = $discountInBaseCurrency >= $amountInBaseCurrency
         ? $originalAmount

@@ -38,12 +38,20 @@ class CheckoutService
             );
         }
 
+        //cancelled or completed bookings can not be paid
         if (in_array($booking->status, [
             BookingStatus::CANCELLED,
             BookingStatus::COMPLETED,
         ])) {
             throw ValidationException::withMessages([
                 'message' => __('messages.booking_already_completed_or_cancelled'),
+            ]);
+        }
+
+        //expired bookings
+        if ($booking->isExpired()) {
+            throw ValidationException::withMessages([
+                'message' => __('messages.booking_expired_cannot_pay'),
             ]);
         }
 
@@ -89,11 +97,14 @@ class CheckoutService
             (float) config('rewards.redeem_value') * 100
         );
 
-        $discountCents = min(
-            intdiv($redeemPoints, $redeemRate)
-                * $redeemValueCents,
-            $requestedAmountCents
-        );
+        // how many blocks of points are needed to cover this payment (rounded up)
+        $neededBlocks = $redeemValueCents > 0
+        ? intdiv($requestedAmountCents + $redeemValueCents - 1, $redeemValueCents)
+        : 0;
+
+        $usedBlocks = min(intdiv($redeemPoints, $redeemRate), $neededBlocks);
+
+        $discountCents = min($usedBlocks * $redeemValueCents, $requestedAmountCents);
 
         $amountToChargeCents = max(
             0,
@@ -109,7 +120,24 @@ class CheckoutService
             'discountCents' => $discountCents,
             'amountToChargeCents' => $amountToChargeCents,
             'remainingAfterPaymentCents' => $remainingAfterPaymentCents,
+            'redeemedPoints' => $usedBlocks * $redeemRate,
         ];
+    }
+
+    // a reused key is only valid for the exact same request
+    private function ensureSameRequest(
+        Payment $payment,
+        Booking $booking,
+        int $requestedDisplayAmountCents,
+        string $requestedCurrency,
+        int $redeemPoints
+    ): void {
+        $same = (int) $payment->booking_id === (int) $booking->id
+            && (int) round($payment->requested_amount * 100) === $requestedDisplayAmountCents
+            && $payment->requested_currency === $requestedCurrency
+            && (int) $payment->redeemed_points === $redeemPoints;
+
+        abort_unless($same, 409, __('messages.idempotency_key_reused'));
     }
 
     public function createPayment(
@@ -137,19 +165,53 @@ class CheckoutService
                 ->lockForUpdate()
                 ->first();
 
-            //check if the booking is already confirmed
-            $wasConfirmed= $booking->status === BookingStatus::CONFIRMED;
+            //check if the booking is already confirmed(confirmed || checked_in || checked_out || completed)
+            $wasConfirmed = ! in_array($booking->status, [
+                BookingStatus::PENDING,
+                BookingStatus::CANCELLED,
+            ]);
+
+            if ($booking->status === BookingStatus::CANCELLED || $booking->isExpired()) {
+                throw ValidationException::withMessages([
+                    'message' => __('messages.booking_expired_cannot_pay'),
+                ]);
+            }
 
             //check if a payment with the same idempotency key already exists
             $payment = Payment::where('idempotency_key', $idempotencyKey)
+            ->lockForUpdate()
             ->first();
 
             if ($payment) {
+                // a closed checkout's key can't be reused
+                abort_if($payment->points_released_at !== null, 409, __('messages.idempotency_key_reused'));
+
+                // must be the same booking, amount, currency and points
+                $this->ensureSameRequest($payment, $booking, $requestedDisplayAmountCents, $requestedCurrency, $redeemPoints);
+
                 return [
                     'payment' => $payment,
                     'booking' => $booking,
                     'wasConfirmed' => $wasConfirmed,
                 ];
+            }
+            
+            if ($redeemPoints > 0) {
+                // lock the user: a second checkout has to wait here
+                $user = User::whereKey($booking->user_id)->lockForUpdate()->firstOrFail();
+
+                // points held by this user's unfinished payments
+                $heldPoints = (int) Payment::whereIn('booking_id', Booking::where('user_id', $user->id)->select('id'))
+                    ->whereIn('status', [PaymentStatus::PENDING, PaymentStatus::FAILED]) // declined cards still hold
+                    ->whereNull('points_released_at')
+                    ->lockForUpdate()
+                    ->sum('redeemed_points');
+
+                if ($redeemPoints > $user->reward_points - $heldPoints) {
+                    throw ValidationException::withMessages([
+                        'message' => __('messages.redeem_points_exceeds_the_user_reward_points'),
+                    ]);
+                }
             }
 
             //otherwise, create a new payment record
@@ -185,7 +247,10 @@ class CheckoutService
                 // Another request created the payment first.
                 // Return the existing payment instead of failing.
                 $payment=Payment::where('idempotency_key', $idempotencyKey)
+                    ->lockForUpdate()
                     ->first();
+
+                $this->ensureSameRequest($payment, $booking, $requestedDisplayAmountCents, $requestedCurrency, $redeemPoints);
                 return [
                     'payment' => $payment,
                     'booking' => $booking,
@@ -196,6 +261,8 @@ class CheckoutService
             // Fully paid using reward points
             if ($amountToChargeCents <= 0) {
 
+                $this->rewardService->process($booking->user, $booking, $payment);
+
                 $payment->update([
                     'payment_method' => PaymentMethod::WALLET,
                     'status' => PaymentStatus::PAID,
@@ -205,12 +272,17 @@ class CheckoutService
                 $remainingAmount=$payment->remaining;
 
                 $booking->update([
-                    'status' => BookingStatus::CONFIRMED,
+                    'status' => $wasConfirmed ? $booking->status : BookingStatus::CONFIRMED,
                     'payment_status' => $remainingAmount <= 0
                             ? BookingPaymentStatus::PAID
                             : BookingPaymentStatus::PARTIAL,
                     'expires_at' => null,
                 ]);
+
+                // count the offer only once, when the booking is first confirmed
+                if (! $wasConfirmed) {
+                    $booking->offer?->increment('used_count');
+                }
             }
 
             return [

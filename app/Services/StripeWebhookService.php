@@ -16,13 +16,17 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Stripe\Event;
 use Stripe\Stripe;
+use App\Enums\BookingCancellationReason;
+use App\Models\Room;
+use Carbon\Carbon;
 
 
 class StripeWebhookService
 {
 
     public function __construct(
-        private RewardService $rewardService
+        private RewardService $rewardService,
+        private RefundService $refundService,
     ) {
     }
 
@@ -35,6 +39,9 @@ class StripeWebhookService
 
             case 'payment_intent.payment_failed':
                 return $this->handlePaymentFailed($event);
+
+            case 'checkout.session.expired':
+                return $this->handleCheckoutExpired($event);
 
             default:
                 return response()->json([
@@ -79,7 +86,7 @@ class StripeWebhookService
                 $paymentIntent->payment_method
             );
 
-            DB::transaction(function () use ($paymentId,$session,$stripePaymentMethod) {
+            $paymentToRefund=DB::transaction(function () use ($paymentId,$session,$stripePaymentMethod) {
                     $payment = Payment::whereKey($paymentId)
                     ->lockForUpdate()
                     ->first();
@@ -96,12 +103,38 @@ class StripeWebhookService
                     |--------------------------------------------------------------------------
                     */
 
-                    if ($payment->status === PaymentStatus::PAID) {
-                        return;
+                    if (in_array($payment->status, [PaymentStatus::PAID, PaymentStatus::REFUNDED])) {
+                        return null;
+                    }
+
+                    $booking = Booking::whereKey($payment->booking_id)->lockForUpdate()->firstOrFail();
+
+                    // lock the room, so nobody can book it while we decide
+                    Room::whereKey($booking->room_id)->lockForUpdate()->firstOrFail();
+
+                    //if the booking expired and was marked as cancelled by the mark expired as cancelled job + room is no longer available-->must refund
+                    $cancelled = $booking->status === BookingStatus::CANCELLED;
+                    $expiredByJob = $cancelled
+                        && $booking->cancellation_reason === BookingCancellationReason::PAYMENT_EXPIRED;
+                    $late = $booking->isExpired() || $expiredByJob;
+
+                    $mustRefund = ($cancelled && ! $expiredByJob) // cancelled on purpose
+                        || ($late && ! Booking::isRoomAvailable(
+                            $booking->room_id,
+                            Carbon::parse($booking->check_in)->toDateString(),
+                            Carbon::parse($booking->check_out)->toDateString(),
+                            $booking->id // ignore this booking itself
+                        ));
+
+                    if ($mustRefund) {
+                        // the refund needs the payment intent
+                        $payment->update(['stripe_payment_intent_id' => $session->payment_intent]);
+
+                        return $payment;
                     }
 
                     //calculate earned points (100 Egp = 1 point)
-                    $earnedPoints=intdiv($payment->amount , config('rewards.earn_rate'));
+                    $earnedPoints=intdiv((int)$payment->amount , config('rewards.earn_rate'));
 
                     $payment->update([
 
@@ -132,11 +165,15 @@ class StripeWebhookService
                     $remainingAmount =
                         $booking->total_price - $totalPaid;
 
-                    //check if the booking is being confirmed for the first time
-                    $wasConfirmed = $booking->status === BookingStatus::CONFIRMED;
+                    // anything past PENDING or CANCELLED was already confirmed once
+                    $wasConfirmed = ! in_array($booking->status, [
+                        BookingStatus::PENDING,
+                        BookingStatus::CANCELLED,
+                    ]);
 
                     $booking->update([
-                        'status' => BookingStatus::CONFIRMED,
+                        'status' => $wasConfirmed ? $booking->status : BookingStatus::CONFIRMED,
+                        'cancellation_reason' => null,
                         'expires_at' => null,
                         'payment_status' => $remainingAmount <= 0
                             ? BookingPaymentStatus::PAID
@@ -183,7 +220,16 @@ class StripeWebhookService
                         //fire booking confirmation event if it is the first payment
                         event(new BookingPaymentConfirmed($booking,$payment));
                     }
+                    return null; // nothing to refund
             });
+
+            // refund a late payment
+            if ($paymentToRefund) {
+                $this->refundService->refund(
+                    $paymentToRefund,
+                    (float) $paymentToRefund->amount
+                );
+            }
 
             return response()->json([
                 'message' => __('messages.webhook_handled_successfully'),
@@ -209,10 +255,13 @@ class StripeWebhookService
 
                 $paymentIntent = $event->data->object;
 
-                $payment = Payment::where(
-                    'stripe_payment_intent_id',
-                    $paymentIntent->id
-                )
+                $paymentId = $paymentIntent->metadata->payment_id ?? null;
+
+                if(! $paymentId){
+                    return;
+                }
+
+                $payment = Payment::whereKey($paymentId)
                 ->lockForUpdate()
                 ->first();
 
@@ -225,6 +274,10 @@ class StripeWebhookService
                 }
 
                 if ($payment->status === PaymentStatus::PAID) {
+                    return;
+                }
+
+                if ($payment->status === PaymentStatus::REFUNDED) {
                     return;
                 }
 
@@ -248,5 +301,21 @@ class StripeWebhookService
                 'message' => __('messages.something_went_wrong'),
             ], 500);
         }
+    }
+
+    private function handleCheckoutExpired(Event $event): JsonResponse
+    {
+        $paymentId = $event->data->object->metadata->payment_id ?? null;
+
+        if ($paymentId) {
+            Payment::whereKey($paymentId)
+                ->whereIn('status', [PaymentStatus::PENDING, PaymentStatus::FAILED]) // never a paid one
+                ->update([
+                    'status' => PaymentStatus::FAILED,
+                    'points_released_at' => now(), // points are free again
+                ]);
+        }
+
+        return response()->json(['message' => __('messages.webhook_handled_successfully')]);
     }
 }

@@ -27,6 +27,7 @@ class CheckoutRequest extends FormRequest
             'amount' => array_filter([
             'required',
             'numeric',
+            'gt:0',
         ]),
 
             'redeem_points' => ['nullable', 'integer', 'min:0', 'multiple_of:100'],

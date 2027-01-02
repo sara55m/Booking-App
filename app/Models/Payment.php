@@ -28,6 +28,7 @@ class Payment extends Model
         'idempotency_key',
         'requested_amount',
         'requested_currency',
+        'points_released_at',
     ];
 
     protected $casts = [
@@ -39,6 +40,7 @@ class Payment extends Model
         'status' => PaymentStatus::class,
         'payment_method' => PaymentMethod::class,
         'requested_amount'=>'decimal:2',
+        'points_released_at'=>'datetime',
     ];
 
     public function booking()

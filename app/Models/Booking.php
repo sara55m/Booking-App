@@ -81,6 +81,14 @@ class Booking extends Model
         return $this->hasMany(Payment::class);
     }
 
+    // unpaid and past its deadline
+    public function isExpired(): bool
+    {
+        return $this->status === BookingStatus::PENDING
+            && $this->expires_at !== null
+            && $this->expires_at->isPast();
+    }
+
     public function getAmountPaidAttribute(): float
     {
         return round(
