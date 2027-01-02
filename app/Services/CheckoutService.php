@@ -195,7 +195,16 @@ class CheckoutService
                     'wasConfirmed' => $wasConfirmed,
                 ];
             }
-            
+
+            // only one active checkout per booking
+            $hasActiveCheckout = Payment::where('booking_id', $booking->id)
+                ->whereIn('status', [PaymentStatus::PENDING, PaymentStatus::FAILED])
+                ->whereNull('points_released_at') // not closed yet
+                ->lockForUpdate()
+                ->exists();
+
+            abort_if($hasActiveCheckout, 409, __('messages.payment_in_progress'));
+
             if ($redeemPoints > 0) {
                 // lock the user: a second checkout has to wait here
                 $user = User::whereKey($booking->user_id)->lockForUpdate()->firstOrFail();
@@ -358,6 +367,30 @@ class CheckoutService
             'session_id' => $session->id,
             'checkout_url' => $session->url,
         ]);
+    }
+
+    public function closeOldCheckouts(Booking $booking, string $idempotencyKey): void
+    {
+        $oldPayments = $booking->payments()
+            ->whereIn('status', [PaymentStatus::PENDING, PaymentStatus::FAILED])
+            ->whereNull('points_released_at') // still active
+            ->where('idempotency_key', '!=', $idempotencyKey) // a retry isn't "old"
+            ->get();
+
+        foreach ($oldPayments as $old) {
+            if ($old->stripe_session_id) {
+                abort_unless(
+                    $this->stripeService->closeCheckoutSession($old->stripe_session_id),
+                    409,
+                    __('messages.payment_in_progress')
+                );
+            } else {
+                // very new and no page yet: another request is still creating it
+                abort_if($old->created_at->gt(now()->subMinute()), 409, __('messages.payment_in_progress'));
+            }
+
+            $old->update(['status' => PaymentStatus::FAILED, 'points_released_at' => now()]);
+        }
     }
 
     public function createStripeCustomer(

@@ -134,4 +134,20 @@ class StripeService
             throw $e;
         }
     }
+
+    // closes an open page; returns false if it was already paid
+    public function closeCheckoutSession(string $sessionId): bool
+    {
+        $session = Session::retrieve($sessionId);
+
+        if ($session->status === 'complete') {
+            return false; // paid, the webhook just hasn't finished yet
+        }
+
+        if ($session->status === 'open') {
+            $session->expire(); // nobody can pay on this page any more
+        }
+
+        return true;
+    }
 }

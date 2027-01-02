@@ -404,6 +404,7 @@ return [
     'payment_already_processed'=>'Payment Already Processed',
     'payment_not_found'=>'Payment is not found',
     'webhook_handled_successfully'=>'Webhook Handled Successfully',
+    'payment_in_progress' => 'A previous payment is still being processed. Please try again shortly.',
     //booking cancellation
     'property_policy_not_found'=>'Property Policy not Found',
     'booking_cannot_be_cancelled' => 'This booking cannot be cancelled.',

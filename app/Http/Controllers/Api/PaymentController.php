@@ -25,7 +25,7 @@ class PaymentController extends Controller
     ) {
         //check the request user is the booking owner
         abort_unless($booking->user_id === $request->user()->id, 403, __('messages.unauthorized_action'));
-        
+
         $validated=$request->validated();
 
         $idempotencyKey = $request->header('Idempotency-Key');
@@ -104,6 +104,16 @@ class PaymentController extends Controller
             return response()->json([
                 'message' => __('messages.full_payment_required_for_overdue_booking'),
             ], 422);
+        }
+
+        try {
+            $checkoutService->closeOldCheckouts($booking, $idempotencyKey);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            throw $e; // keep the 409
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => __('messages.payment_in_progress')], 409);
         }
 
         // Creates customer only if needed.

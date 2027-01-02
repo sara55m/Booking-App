@@ -417,6 +417,7 @@ return [
     'payment_already_processed' => 'تمت معالجة عملية الدفع مسبقاً',
     'payment_not_found' => 'عملية الدفع غير موجودة',
     'webhook_handled_successfully' => 'تمت معالجة الـ Webhook بنجاح',
+    'payment_in_progress' => 'هناك عملية دفع سابقة قيد المعالجة. يرجى المحاولة بعد قليل.',
 
     //booking cancellation
     'property_policy_not_found'=>'لا توجد سياسة لهذا العقار',
@@ -535,6 +536,7 @@ return [
     'booking_reminder_room'=> 'الغرفة: :room',
     'booking_reminder_guests'=>'عدد النزلاء: :guests',
     'booking_arrival_reminder_closing'=> 'نتطلع لاستقبالكم ونتمنى لكم إقامة ممتعة!',
+
 
     //booking cancelled notification
     'booking_cancelled' => [
